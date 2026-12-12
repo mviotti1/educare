@@ -1,0 +1,590 @@
+@startuml
+' ============================================================================
+' Educare v2.0 - DER completo (fuente: DDL v5)
+' Layout por columnas logicas + enrutamiento ortogonal para minimizar cruces.
+' Si tienes Graphviz instalado, deja comentado smetana; si no, descomentalo.
+' ============================================================================
+' !pragma layout smetana
+
+left to right direction
+
+skinparam dpi 150
+skinparam linetype ortho
+skinparam defaultFontSize 9
+skinparam entityFontSize 10
+skinparam backgroundColor white
+skinparam nodesep 35
+skinparam ranksep 65
+
+hide circle
+
+' ============================================================================
+' ESTILOS
+' ============================================================================
+skinparam entity<<cat>> {
+  BackgroundColor #FFFDE7
+  BorderColor #BDB76B
+}
+skinparam entity<<sys>> {
+  BackgroundColor #F3E5F5
+  BorderColor #9C27B0
+}
+skinparam entity<<tar>> {
+  BackgroundColor #FFF8E1
+  BorderColor #FFA000
+}
+skinparam entity<<pers>> {
+  BackgroundColor #E3F2FD
+  BorderColor #1976D2
+}
+skinparam entity<<agenda>> {
+  BackgroundColor #E8F5E9
+  BorderColor #388E3C
+}
+skinparam entity<<pago>> {
+  BackgroundColor #FFEBEE
+  BorderColor #D32F2F
+}
+skinparam entity<<liq>> {
+  BackgroundColor #EDE7F6
+  BorderColor #7B1FA2
+}
+
+' ============================================================================
+' CATALOGOS (amarillo)
+' ============================================================================
+entity "tipo_educacion" as te <<cat>> {
+- **id_tipo_educacion** : INT <<PK>>
+  --
+  descripcion : VARCHAR(100)
+}
+
+entity "modalidad" as mod <<cat>> {
+- **id_modalidad** : INT <<PK>>
+  --
+  descripcion : VARCHAR(100) <<UQ>>
+}
+
+entity "estado_clase" as ec <<cat>> {
+- **id_estado_clase** : INT <<PK>>
+  --
+  descripcion : VARCHAR(100)
+}
+
+entity "estado_alumno_clase" as eac <<cat>> {
+- **id_estado_alumno_clase** : INT <<PK>>
+  --
+  descripcion : VARCHAR(100)
+}
+
+' ============================================================================
+' SISTEMA (gris/lila claro)
+' ============================================================================
+entity "usuario" as usr <<sys>> {
+- **id_usuario** : INT IDENTITY <<PK>>
+  --
+  username : VARCHAR(100) <<UQ>>
+  password_hash : VARCHAR(255)
+  rol : VARCHAR(50)
+  activo : BIT [1]
+}
+
+entity "parametro" as param <<sys>> {
+- **clave** : VARCHAR(100) <<PK>>
+  --
+  valor : VARCHAR(255)
+  tipo : VARCHAR(20)
+}
+
+entity "auditoria" as aud <<sys>> {
+- **id_log_auditoria** : BIGINT IDENTITY <<PK>>
+  --
+- id_usuario : INT <<FK>>
+  operacion : CHAR(1)
+  nombre_tabla : VARCHAR(100)
+  fecha : DATETIME2
+}
+
+entity "feriados" as fer <<sys>> {
+- **fecha_feriado** : DATE <<PK>>
+  --
+  descripcion : VARCHAR(150) NULL
+}
+
+' ============================================================================
+' TARIFAS (amarillo oscuro)
+' ============================================================================
+entity "tarifa_profesor" as tp <<tar>> {
+- **id_tarifa_profesor** : INT IDENTITY <<PK>>
+  --
+- id_tipo_educacion : INT <<FK>>
+- id_modalidad : INT <<FK>>
+  precio_hora : DECIMAL(10,2)
+  vigente_desde / vigente_hasta
+}
+
+entity "tarifa_alumno" as ta <<tar>> {
+- **id_tarifa_alumno** : INT IDENTITY <<PK>>
+  --
+- id_tipo_educacion : INT <<FK>>
+- id_modalidad : INT <<FK>>
+  forma_pago : VARCHAR(50)
+  precio_hora : DECIMAL(10,2)
+  vigente_desde / vigente_hasta
+}
+
+entity "tipo_descuento" as td <<tar>> {
+- **id_tipo_descuento** : INT IDENTITY <<PK>>
+  --
+  descripcion : VARCHAR(150)
+  valor : DECIMAL(10,2)
+  vigente_desde / vigente_hasta
+}
+
+' ============================================================================
+' PERSONAS / ACADEMIA (azul)
+' ============================================================================
+entity "profesor" as prof <<pers>> {
+- **id_profesor** : INT IDENTITY <<PK>>
+  --
+  nombre : VARCHAR(100)
+  apellido : VARCHAR(100)
+  telefono : VARCHAR(50)
+  correo : VARCHAR(150)
+  color_evento : VARCHAR(30)
+  google_calendar_id : VARCHAR(255) NULL
+  activo : BIT [1]
+}
+
+entity "alumno" as alu <<pers>> {
+- **id_alumno** : INT IDENTITY <<PK>>
+  --
+- id_colegio : INT <<FK>>
+  id_cud : INT NULL <<FK>>
+  id_psicopedagogia : INT NULL <<FK>>
+  id_fonoaudiologia : INT NULL <<FK>>
+  id_psicologia : INT NULL <<FK>>
+  id_terapia_ocupacional : INT NULL <<FK>>
+- id_tipo_educacion : INT <<FK>>
+  curso : TINYINT NULL
+  nombre, apellido
+  activo : BIT [1]
+}
+
+entity "colegio" as col <<pers>> {
+- **id_colegio** : INT IDENTITY <<PK>>
+  --
+  nombre : VARCHAR(150)
+  activo : BIT [1]
+}
+
+entity "cud" as cud <<pers>> {
+- **id_cud** : INT IDENTITY <<PK>>
+  --
+  descripcion : VARCHAR(255)
+}
+
+entity "psicopedagogia" as psico <<pers>> {
+- **id_psicopedagogia** : INT IDENTITY <<PK>>
+  --
+  nombre, telefono
+}
+
+entity "fonoaudiologia" as fono <<pers>> {
+- **id_fonoaudiologia** : INT IDENTITY <<PK>>
+  --
+  nombre, telefono
+}
+
+entity "psicologia" as psicol <<pers>> {
+- **id_psicologia** : INT IDENTITY <<PK>>
+  --
+  nombre, telefono
+}
+
+entity "terapia_ocupacional" as to <<pers>> {
+- **id_terapia_ocupacional** : INT IDENTITY <<PK>>
+  --
+  nombre, telefono
+}
+
+entity "telefono" as tel <<pers>> {
+- **id_telefono_alumno** : INT IDENTITY <<PK>>
+  --
+- id_alumno : INT <<FK>>
+  telefono : VARCHAR(50)
+  recordatorio_pago, recordatorio_clase
+}
+
+entity "correo" as cor <<pers>> {
+- **id_correo_alumno** : INT IDENTITY <<PK>>
+  --
+- id_alumno : INT <<FK>>
+  correo : VARCHAR(150)
+  invitado_google_calendar : BIT
+}
+
+entity "tutor" as tut <<pers>> {
+- **id_tutor** : INT IDENTITY <<PK>>
+  --
+- id_alumno : INT <<FK>>
+  rol : VARCHAR(50)
+  nombre, apellido, telefono
+}
+
+entity "tema_materia" as tm <<pers>> {
+- **id_tema_materia** : INT IDENTITY <<PK>>
+  --
+  descripcion : VARCHAR(255) <<UQ>>
+}
+
+entity "materia" as mat <<pers>> {
+- **id_materia** : INT IDENTITY <<PK>>
+  --
+- id_tema_materia : INT <<FK>>
+- id_tipo_educacion : INT <<FK>>
+  curso : TINYINT NULL
+  activo : BIT [1]
+}
+
+entity "tipo_clase" as tc <<pers>> {
+- **id_tipo_clase** : INT IDENTITY <<PK>>
+  --
+- id_tipo_educacion : INT <<FK>>
+- id_modalidad : INT <<FK>>
+}
+
+entity "profesor_materia" as pm <<pers>> {
+- **id_profesor** : INT <<PK,FK>>
+- **id_materia** : INT <<PK,FK>>
+}
+
+entity "bloque_disponibilidad" as bd <<pers>> {
+- **id_bloque** : INT IDENTITY <<PK>>
+  --
+- id_profesor : INT <<FK>>
+- id_modalidad : INT <<FK>>
+  dia_semana, hora_inicio, hora_fin
+}
+
+entity "bloqueo" as bloq <<pers>> {
+- **id_bloqueo** : INT IDENTITY <<PK>>
+  --
+- id_profesor : INT <<FK>>
+  fecha_desde, fecha_hasta
+  motivo : VARCHAR(255) NULL
+}
+
+' ============================================================================
+' AGENDA DE CLASES (verde)
+' ============================================================================
+entity "clase_recurrente" as cr <<agenda>> {
+- **id_clase_recurrente** : INT IDENTITY <<PK>>
+  --
+- id_profesor : INT <<FK>>
+- id_alumno : INT <<FK>>
+- id_tipo_clase : INT <<FK>>
+  fecha_desde, fecha_hasta
+}
+
+entity "clase_recurrente_dia" as crd <<agenda>> {
+- **id_clase_recurrente** : INT <<PK,FK>>
+- **dia_semana** : TINYINT <<PK>>
+- **hora_inicio** : TIME <<PK>>
+  --
+  duracion : INT
+}
+
+entity "clase" as cl <<agenda>> {
+- **id_clase** : INT IDENTITY <<PK>>
+  --
+- id_tipo_clase : INT <<FK>>
+  id_clase_recurrente : INT NULL <<FK>>
+- id_profesor : INT <<FK>>
+- id_estado_clase : INT <<FK>>
+  fecha_exacta : DATE
+  hora_inicio : TIME
+  duracion : INT
+  descripcion : VARCHAR(500) NULL
+  link_clase, google_calendar_instance_id
+}
+
+entity "clase_alumno" as ca <<agenda>> {
+- **id_alumno** : INT <<PK,FK>>
+- **id_clase** : INT <<PK,FK>>
+  --
+- id_estado_alumno_clase : INT <<FK>>
+  id_pago : INT NULL <<FK>>
+  importe_cobrado : DECIMAL(10,2) NULL
+  ..
+  FK: (id_pago, id_alumno)
+  -> pago(id_pago, id_alumno)
+}
+
+entity "clase_materia" as cm <<agenda>> {
+- **id_clase** : INT <<PK,FK>>
+- **id_materia** : INT <<PK,FK>>
+}
+
+entity "clase_material" as cml <<agenda>> {
+- **id_clase** : INT <<PK,FK>>
+- **id_material** : INT <<PK,FK>>
+}
+
+entity "material" as mater <<agenda>> {
+- **id_material** : INT IDENTITY <<PK>>
+  --
+  link : VARCHAR(500)
+}
+
+entity "reunion" as reu <<agenda>> {
+- **id_reunion** : INT IDENTITY <<PK>>
+  --
+- id_alumno : INT <<FK>>
+- id_usuario : INT <<FK>>
+  fecha_exacta, hora_inicio
+  duracion : INT
+  titulo : VARCHAR(200)
+}
+
+entity "articulacion" as art <<agenda>> {
+- **id_articulacion** : INT IDENTITY <<PK>>
+  --
+- id_alumno : INT <<FK>>
+- id_usuario : INT <<FK>>
+  fecha_exacta : DATE
+  minutos : INT
+}
+
+' ============================================================================
+' PAGOS (rosa)
+' ============================================================================
+entity "pago" as pag <<pago>> {
+- **id_pago** : INT IDENTITY <<PK>>
+  --
+- id_alumno : INT <<FK>>
+- id_usuario : INT <<FK>>
+  id_tipo_descuento : INT NULL <<FK>>
+  descuento_aplicado : DECIMAL(10,2) [0]
+  fecha_pago : DATE
+  monto_total : DECIMAL(10,2)
+  fecha_anulacion : DATETIME2 NULL
+  motivo_anulacion : VARCHAR(255) NULL
+  id_usuario_anulacion : INT NULL <<FK>>
+  ..
+  <<UQ>> (id_pago, id_alumno)
+}
+
+entity "forma_de_pago" as fp <<pago>> {
+- **id_forma_de_pago** : INT IDENTITY <<PK>>
+  --
+- id_pago : INT <<FK>>
+  id_saldo : INT NULL <<FK>>
+  id_comprobante_alumno : INT NULL <<FK>>
+  tipo_pago : VARCHAR(50)
+  minutos_absorbidos : INT NULL
+  monto_pagado : DECIMAL(10,2)
+}
+
+entity "saldo" as sal <<pago>> {
+- **id_saldo** : INT IDENTITY <<PK>>
+  --
+- id_clase_origen : INT
+- id_alumno : INT
+  minutos_totales : INT
+  minutos_restantes : INT
+  valor_hora_origen : DECIMAL(10,2)
+  fecha_generacion : DATE
+  ..
+  <<UQ>> (id_clase_origen, id_alumno)
+  FK -> clase_alumno
+}
+
+entity "comprobante_alumno" as cpa <<pago>> {
+- **id_comprobante_alumno** : INT IDENTITY <<PK>>
+  --
+  fecha, monto
+  tipo_archivo, comprobante
+}
+
+' ============================================================================
+' LIQUIDACIONES (lila)
+' ============================================================================
+entity "liquidacion_por_clase" as lpc <<liq>> {
+- **id_liquidacion** : INT IDENTITY <<PK>>
+  --
+- id_clase : INT <<FK>> <<UQ>>
+  id_comprobante_profesor : INT NULL <<FK>>
+- id_tipo_educacion : INT <<FK>>
+- id_modalidad : INT <<FK>>
+  fecha_liquidacion_clase : DATE NULL
+  duracion_minutos, valor_hora_profesor
+  cantidad_alumnos_computados : INT
+  factor_aplicado : DECIMAL(4,2)
+  monto_profesor, monto_instituto
+}
+
+entity "comprobante_profesor" as cpp <<liq>> {
+- **id_comprobante_profesor** : INT IDENTITY <<PK>>
+  --
+  fecha, monto
+  tipo_archivo, comprobante
+}
+
+entity "liquidacion_por_reunion" as lpr <<liq>> {
+- **id_liquidacion_reunion** : INT IDENTITY <<PK>>
+  --
+- id_usuario : INT <<FK>>
+  fecha_liquidacion_reunion : DATE
+  monto_administrativa : DECIMAL(10,2)
+}
+
+entity "detalle_pago_reunion" as dpr <<liq>> {
+- **id_detalle_pago_reunion** : INT IDENTITY <<PK>>
+  --
+- id_reunion : INT <<FK>> <<UQ>>
+  id_liquidacion_reunion : INT NULL <<FK>>
+  fecha_pago_reunion : DATE NULL
+}
+
+entity "liquidacion_por_articulacion" as lpa <<liq>> {
+- **id_liquidacion_articulacion** : INT IDENTITY <<PK>>
+  --
+- id_usuario : INT <<FK>>
+  fecha_liquidacion_articulacion : DATE
+  monto_administrativa : DECIMAL(10,2)
+}
+
+entity "detalle_pago_articulacion" as dpa <<liq>> {
+- **id_detalle_pago_articulacion** : INT IDENTITY <<PK>>
+  --
+- id_articulacion : INT <<FK>> <<UQ>>
+  id_liquidacion_articulacion : INT NULL <<FK>>
+  fecha_pago_articulacion : DATE NULL
+}
+
+entity "forma_de_pago_art_reunion" as fpar <<liq>> {
+- **id_forma_de_pago** : INT IDENTITY <<PK>>
+  --
+  id_detalle_pago_reunion : INT NULL <<FK>>
+  id_detalle_pago_articulacion : INT NULL <<FK>>
+  id_comprobante_alumno : INT NULL <<FK>>
+  tipo_pago : VARCHAR(50)
+  monto : DECIMAL(10,2)
+  ..
+  CHECK: exactamente uno
+  de reunion / articulacion
+}
+
+note as N1
+  <b>v_deuda_alumno</b> (vista)
+  Deuda nominal por clase impaga.
+  Tarifa transferencia (la mas alta).
+end note
+
+' ============================================================================
+' ANCLAS OCULTAS (ordenan bandas horizontales sin sumar cruces)
+' ============================================================================
+col -[hidden]d- cud
+cud -[hidden]d- psico
+psico -[hidden]d- fono
+fono -[hidden]d- psicol
+psicol -[hidden]d- to
+
+tel -[hidden]d- cor
+cor -[hidden]d- tut
+
+param -[hidden]d- fer
+fer -[hidden]d- N1
+
+' ============================================================================
+' RELACIONES (ordenadas por bandas para evitar diagonales largas)
+' ============================================================================
+
+' --- Banda superior: Profesores, materias y disponibilidad ---
+tm ||-r-o{ mat
+te ||-r-o{ mat
+mat ||-r-o{ pm
+prof ||-r-o{ pm
+prof ||-d-o{ bd
+mod ||-r-o{ bd
+prof ||-d-o{ bloq
+
+' --- Tarifas y tipos de clase ---
+te ||-r-o{ tc
+mod ||-r-o{ tc
+te ||-d-o{ tp
+mod ||-d-o{ tp
+te ||-d-o{ ta
+mod ||-d-o{ ta
+
+' --- Banda central: Satelites -> Alumno -> Hijos ---
+col ||-r-o{ alu
+cud |o-r-o{ alu
+psico |o-r-o{ alu
+fono |o-r-o{ alu
+psicol |o-r-o{ alu
+to |o-r-o{ alu
+te ||-r-o{ alu
+
+alu ||-d-o{ tel
+alu ||-d-o{ cor
+alu ||-d-o{ tut
+
+' --- Agenda de clases ---
+prof ||-r-o{ cr
+alu ||-r-o{ cr
+tc ||-r-o{ cr
+cr ||-r-o{ crd
+
+tc ||-r-o{ cl
+cr |o-r-o{ cl
+prof ||-r-o{ cl
+ec ||-r-o{ cl
+
+alu ||-r-o{ ca
+cl ||-r-o{ ca
+eac ||-r-o{ ca
+
+cl ||-r-o{ cm
+mat ||-r-o{ cm
+cl ||-r-o{ cml
+mater ||-r-o{ cml
+
+' --- Liquidacion por clase ---
+cl ||-r-|| lpc : "1:1"
+cpp |o-d-o{ lpc
+te ||-r-o{ lpc
+mod ||-r-o{ lpc
+
+' --- Banda inferior: Pagos ---
+alu ||-r-o{ pag
+usr ||-r-o{ pag
+td |o-r-o{ pag
+pag |o-r-o{ ca : "(id_pago,id_alumno) 1:1 por clase"
+ca ||-r-o| sal : "1:0..1"
+
+pag ||-r-o{ fp
+sal |o-r-o{ fp
+cpa |o-r-o{ fp
+
+' --- Reuniones, articulaciones y sus liquidaciones ---
+alu ||-r-o{ reu
+usr ||-r-o{ reu
+reu ||-r-o| dpr : "1:0..1"
+usr ||-r-o{ lpr
+lpr |o-r-o{ dpr
+
+alu ||-r-o{ art
+usr ||-r-o{ art
+art ||-r-o| dpa : "1:0..1"
+usr ||-r-o{ lpa
+lpa |o-r-o{ dpa
+
+dpr |o-r-o{ fpar
+dpa |o-r-o{ fpar
+cpa |o-r-o{ fpar
+
+' --- Sistema ---
+usr ||-d-o{ aud
+@enduml
