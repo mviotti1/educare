@@ -326,3 +326,60 @@ Todas por mes, trimestre y año.
 
 # Modelo de Datos
 ![DER](der.png)
+
+Para crear la misma bd, en SQL Server 2025 Express ejecutar:
+-- 1. Base de datos con la misma collation que producción
+IF DB_ID(N'educare') IS NULL
+BEGIN
+    CREATE DATABASE [educare]
+    COLLATE Modern_Spanish_CI_AS;
+END
+GO
+
+-- 2. Login a nivel de instancia (equivalente a MSSQL_USER / MSSQL_PASSWORD)
+USE [master];
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'educare_app')
+BEGIN
+    CREATE LOGIN [educare_app]
+    WITH PASSWORD = N'contrasena',
+         CHECK_POLICY = ON,
+         CHECK_EXPIRATION = OFF,
+         DEFAULT_DATABASE = [educare];
+END
+GO
+
+-- 3. Usuario dentro de la base educare y permisos típicos de app
+USE [educare];
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'educare_app')
+BEGIN
+    CREATE USER [educare_app] FOR LOGIN [educare_app];
+END
+GO
+
+ALTER ROLE [db_datareader] ADD MEMBER [educare_app];
+ALTER ROLE [db_datawriter] ADD MEMBER [educare_app];
+ALTER ROLE [db_ddladmin] ADD MEMBER [educare_app];
+GO
+
+EXEC sp_configure 'show advanced options', 1;
+RECONFIGURE;
+EXEC sp_configure 'max server memory (MB)', 2048;
+RECONFIGURE;
+GO
+
+SELECT
+    d.name AS base,
+    d.collation_name AS collation,
+    (SELECT CAST(value_in_use AS INT)
+     FROM sys.configurations
+     WHERE name = 'max server memory (MB)') AS max_memory_mb
+FROM sys.databases AS d
+WHERE d.name = N'educare';
+
+SELECT dp.name AS usuario, dp.type_desc
+FROM educare.sys.database_principals AS dp
+WHERE dp.name = N'educare_app';
