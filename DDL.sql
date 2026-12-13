@@ -3,6 +3,73 @@ SET ANSI_NULLS ON;
 GO
 
 -- ============================================================================
+-- Educare v2.0 - Migracion 001: esquema completo (reejecutable)
+-- Convencion: snake_case | constraints nombrados | catalogos con id explicito
+-- ============================================================================
+
+-- Crear la base si no existe, y posicionarse en ella.
+IF DB_ID('educare') IS NULL CREATE DATABASE educare;
+GO
+USE educare;
+GO
+
+-- ============================================================================
+-- LIMPIEZA: DROP en orden inverso de dependencias (las que tienen FK primero)
+-- ============================================================================
+DROP VIEW IF EXISTS v_deuda_alumno;
+GO
+
+DROP TABLE IF EXISTS forma_de_pago_art_reunion;
+DROP TABLE IF EXISTS forma_de_pago;
+DROP TABLE IF EXISTS liquidacion_por_clase;
+DROP TABLE IF EXISTS auditoria;
+DROP TABLE IF EXISTS profesor_materia;
+DROP TABLE IF EXISTS clase_materia;
+DROP TABLE IF EXISTS clase_material;
+DROP TABLE IF EXISTS clase_recurrente_dia;
+DROP TABLE IF EXISTS tutor;
+DROP TABLE IF EXISTS correo;
+DROP TABLE IF EXISTS telefono;
+DROP TABLE IF EXISTS bloqueo;
+DROP TABLE IF EXISTS bloque_disponibilidad;
+DROP TABLE IF EXISTS feriados;
+DROP TABLE IF EXISTS parametro;
+DROP TABLE IF EXISTS tarifa_profesor;
+DROP TABLE IF EXISTS tarifa_alumno;
+DROP TABLE IF EXISTS detalle_pago_reunion;
+DROP TABLE IF EXISTS detalle_pago_articulacion;
+DROP TABLE IF EXISTS saldo;
+DROP TABLE IF EXISTS comprobante_profesor;
+DROP TABLE IF EXISTS materia;
+DROP TABLE IF EXISTS liquidacion_por_reunion;
+DROP TABLE IF EXISTS liquidacion_por_articulacion;
+DROP TABLE IF EXISTS clase_alumno;
+DROP TABLE IF EXISTS tema_materia;
+DROP TABLE IF EXISTS reunion;
+DROP TABLE IF EXISTS articulacion;
+DROP TABLE IF EXISTS pago;
+DROP TABLE IF EXISTS clase;
+DROP TABLE IF EXISTS estado_alumno_clase;
+DROP TABLE IF EXISTS usuario;
+DROP TABLE IF EXISTS tipo_clase;
+DROP TABLE IF EXISTS clase_recurrente;
+DROP TABLE IF EXISTS estado_clase;
+DROP TABLE IF EXISTS comprobante_alumno;
+DROP TABLE IF EXISTS alumno;
+DROP TABLE IF EXISTS profesor;
+DROP TABLE IF EXISTS tipo_descuento;
+DROP TABLE IF EXISTS colegio;
+DROP TABLE IF EXISTS cud;
+DROP TABLE IF EXISTS psicopedagogia;
+DROP TABLE IF EXISTS fonoaudiologia;
+DROP TABLE IF EXISTS psicologia;
+DROP TABLE IF EXISTS terapia_ocupacional;
+DROP TABLE IF EXISTS tipo_educacion;
+DROP TABLE IF EXISTS modalidad;
+DROP TABLE IF EXISTS material;
+GO
+
+-- ============================================================================
 -- 1. CATALOGOS DE ID FIJO (los referencia el codigo, no pueden ser IDENTITY)
 -- ============================================================================
 CREATE TABLE tipo_educacion (
@@ -37,8 +104,7 @@ INSERT INTO estado_clase (id_estado_clase, descripcion) VALUES
     (2, 'dictada'),
     (3, 'cancelada por el profesor');
 
--- Estado COMERCIAL de un alumno en una clase (RF-04). Sin el 6: "resuelta" es
--- saldo.minutos_restantes = 0, no un estado que alguien carga a mano.
+-- Estado COMERCIAL de un alumno en una clase (RF-04).
 CREATE TABLE estado_alumno_clase (
     id_estado_alumno_clase INT NOT NULL,
     descripcion VARCHAR(100) NOT NULL,
@@ -154,7 +220,7 @@ CREATE TABLE usuario (
     CONSTRAINT ck_usuario_rol CHECK (rol IN ('administrativo','coordinador','tester'))
 );
 
--- RF-07: capacidad de aulas y topes, editables sin deploy
+-- RF-07: capacidad de aulas y topes, editables sin deploy. Esrto era un problema del sistema anterior.
 CREATE TABLE parametro (
     clave VARCHAR(100) NOT NULL,
     valor VARCHAR(255) NOT NULL,
@@ -253,8 +319,6 @@ INSERT INTO tarifa_alumno (id_tipo_educacion, id_modalidad, forma_pago, precio_h
     (3, 2, 'efectivo',      22000.00, '2026-12-01'),
     (4, 2, 'efectivo',      23000.00, '2026-12-01');
 
--- Resolucion de tarifa vigente a una fecha:
---   WHERE vigente_desde <= @fecha AND (vigente_hasta IS NULL OR vigente_hasta > @fecha)
 -- Subir un precio = cerrar la fila abierta (poner vigente_hasta) e insertar una nueva.
 -- Nunca UPDATE del precio.
 
@@ -387,9 +451,6 @@ CREATE TABLE tutor (
     CONSTRAINT ck_rol_valido CHECK (rol IN ('madre', 'padre', 'tutor'))
 );
 
--- RF-11: template, no regenera. Maximo 12 meses.
--- v5: el CHECK con DATEADD no es determinista en SQL Server. Validar en el service
--- o con un trigger que rechace fecha_hasta > DATEADD(MONTH, 12, fecha_desde).
 CREATE TABLE clase_recurrente (
     id_clase_recurrente INT IDENTITY(1,1) NOT NULL,
     id_profesor INT NOT NULL,
@@ -450,7 +511,7 @@ CREATE TABLE articulacion (
 -- ============================================================================
 -- 7. CLASE
 -- ============================================================================
--- v5: duracion acepta 150 (2.5h) y 180 (3h).
+
 CREATE TABLE clase (
     id_clase INT IDENTITY(1,1) NOT NULL,
     id_tipo_clase INT NOT NULL,
@@ -501,7 +562,6 @@ CREATE TABLE clase_material (
 -- ============================================================================
 -- Solo se genera por una clase cancelada con estado 3 (100% a favor) o 4 (50%).
 -- id_clase_origen NOT NULL: no existe saldo por excedente de pago.
--- Sin CHECK de duraciones: el 50% de 90 es 45, el 50% de 150 es 75.
 CREATE TABLE saldo (
     id_saldo INT IDENTITY(1,1) NOT NULL,
     id_clase_origen INT NOT NULL,
@@ -522,11 +582,11 @@ CREATE TABLE saldo (
 -- ============================================================================
 -- monto_total = lo que efectivamente entro a caja, ya descontado.
 -- descuento_aplicado = pesos descontados (no porcentaje).
---
--- INVARIANTES (verificables en chequeo nocturno, no como CHECK):
+
+-- INVARIANTES:
 --   1) SUM(forma_de_pago.monto) del pago = pago.monto_total
 --   2) SUM(clase_alumno.importe_cobrado) del pago = pago.monto_total
---
+
 -- ANULACION: no se borra un pago, se anula. Al anular (en el service):
 --   1) Setear fecha_anulacion, motivo_anulacion, id_usuario_anulacion.
 --   2) Las clase_alumno que apuntaban a este pago vuelven a id_pago = NULL,
@@ -778,3 +838,26 @@ CREATE INDEX ix_pago_alumno_fecha  ON pago (id_alumno, fecha_pago);
 CREATE INDEX ix_pago_fecha         ON pago (fecha_pago) WHERE fecha_anulacion IS NULL;
 CREATE INDEX ix_bloqueo_profesor   ON bloqueo (id_profesor, fecha_desde);
 CREATE INDEX ix_saldo_disponible   ON saldo (id_alumno) INCLUDE (minutos_restantes) WHERE minutos_restantes > 0;
+
+-- ============================================================================
+-- NOTAS DE USO
+-- ============================================================================
+-- CONSUMO DE SALDO (misma transaccion que inserta la forma_de_pago):
+--
+--   UPDATE saldo
+--      SET minutos_restantes = minutos_restantes - @minutos
+--    WHERE id_saldo = @id_saldo
+--      AND minutos_restantes >= @minutos;
+--
+--   IF @@ROWCOUNT = 0
+--       THROW 51001, 'Saldo insuficiente o consumido por otra sesion.', 1;
+--
+-- El WHERE condicional evita el doble gasto: si dos administrativas consumen
+-- el mismo saldo a la vez, solo una gana la carrera. La otra recibe el THROW.
+-- ck_saldo_restantes (CHECK >= 0) queda como red de seguridad.
+--
+-- LIQUIDACION AL PROFESOR (las reglas viven en el codigo):
+--   n = alumnos de la clase en estado 1, 2 o 5 (clase ya pasada)
+--   factor = n >= 1  ->  1 + 0.5 * (n - 1)
+--            n  = 0 y hay algun alumno en estado 4  ->  0.5 (individual), 0 (compartida)
+--            resto  ->  0
