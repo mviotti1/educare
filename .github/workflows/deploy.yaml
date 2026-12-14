@@ -1,0 +1,130 @@
+name: Deploy
+
+# Construye las imágenes EN EL RUNNER y las publica en GHCR. El VPS solo hace
+# `docker compose pull` + `up -d`: nunca compila, nunca ve el código fuente.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'SHA a desplegar (vacío = construir el commit actual). Úsalo para rollback.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # nunca cortar un deploy a mitad de camino
+
+jobs:
+  build:
+    # En un rollback no se reconstruye nada: la imagen ya está en GHCR.
+    if: ${{ !inputs.image_tag }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}/${{ matrix.app }}
+          tags: |
+            type=sha,format=long,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: ./${{ matrix.app }}
+          platforms: linux/amd64 # igualar la arquitectura del VPS
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Caché compartida entre corridas: el segundo build solo rehace lo que cambió.
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+
+  deploy:
+    needs: build
+    if: ${{ always() && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Preparar SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          # known_hosts fijado => no hace falta StrictHostKeyChecking=no, que abre la puerta a MITM.
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Copiar el compose al VPS
+        env:
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          scp -i ~/.ssh/id_ed25519 docker-compose.prod.yaml \
+            "$SSH_USER@$SSH_HOST:/srv/educare/docker-compose.yaml"
+
+      - name: Pull y levantar
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag || github.sha }}
+          GITHUB_REPO: ${{ github.repository }}
+          GHCR_USER: ${{ github.actor }}
+          # Token del job: vale para leer los packages de este repo y expira al terminar.
+          # Así no hay ningún PAT de larga vida guardado en el VPS.
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          # GHCR solo acepta nombres en minúscula; github.repository conserva
+          # las mayúsculas del usuario, así que hay que bajarlas a mano.
+          GHCR_REPO=$(echo "$GITHUB_REPO" | tr '[:upper:]' '[:lower:]')
+
+          ssh -i ~/.ssh/id_ed25519 "$SSH_USER@$SSH_HOST" \
+            "IMAGE_TAG='$IMAGE_TAG' GHCR_REPO='$GHCR_REPO' GHCR_USER='$GHCR_USER' GHCR_TOKEN='$GHCR_TOKEN' bash -s" <<'REMOTE'
+          set -euo pipefail
+          cd /srv/educare
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          # Compose interpola la env del shell con prioridad sobre .env, así que
+          # estas dos mandan y los secretos siguen viviendo solo en /srv/educare/.env.
+          export IMAGE_TAG GHCR_REPO
+          echo "Desplegando $GHCR_REPO @ $IMAGE_TAG"
+          docker compose -p educare pull
+          docker compose -p educare up -d --remove-orphans --wait --wait-timeout 300
+          docker compose -p educare ps
+          docker logout ghcr.io
+          docker image prune -af --filter "until=168h"
+          REMOTE
+
+      - name: Smoke test
+        if: ${{ vars.PUBLIC_URL != '' }}
+        run: |
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 5 \
+            "${{ vars.PUBLIC_URL }}/api/health"

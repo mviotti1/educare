@@ -1,0 +1,13 @@
+node_modules
+npm-debug.log*
+dist
+cypress
+cypress.config.js
+.oxlintrc.json
+.env
+.env.*
+.git
+.github
+Dockerfile
+.dockerignore
+README.md

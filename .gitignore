@@ -1,0 +1,23 @@
+.claude/
+node_modules/
+dist/
+build/
+coverage/
+cypress/videos/
+cypress/screenshots/
+cypress/downloads/
+.env
+.env.*
+!.env.example
+*.log
+npm-debug.log*
+
+# Editores / SO
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claves Service Accounts
+sa_credentials/

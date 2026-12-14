@@ -1,0 +1,125 @@
+name: Backend CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.nvmrc'
+      - '.github/workflows/backend-ci.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.nvmrc'
+      - '.github/workflows/backend-ci.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  test:
+    # amd64 a propósito: las imágenes oficiales de SQL Server no tienen build arm64.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      # Los tests corren como educare_app, igual que producción: el login lo crea la
+      # migración 002 con esta misma contraseña. sa solo lo usan el contenedor de SQL Server
+      # y `npm run db:migrate`, que es el único que hace DDL.
+      DB_USER: educare_app
+      APP_DB_PASSWORD: Educare_App_CI_2026!
+      MSSQL_SA_PASSWORD: Educare_CI_2026!
+      # Igual que en producción: las migraciones hacen USE educare.
+      DB_NAME: educare
+      DB_ENCRYPT: 'true'
+      DB_TRUST_SERVER_CERT: 'true'
+
+    services:
+      db:
+        image: mcr.microsoft.com/mssql/server:2025-CU9-ubuntu-22.04
+        container_name: educare-db
+        restart: unless-stopped
+        environment:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Express
+          # Actions no expande ${VAR} en el YAML: tiene que ser ${{ env.VAR }}.
+          MSSQL_SA_PASSWORD: ${{ env.MSSQL_SA_PASSWORD }}
+          MSSQL_MEMORY_LIMIT_MB: 2048
+          MSSQL_COLLATION: Modern_Spanish_CI_AS
+          TZ: America/Argentina/Buenos_Aires
+        ports:
+          - "127.0.0.1:1433:1433"
+        volumes:
+          - /srv/educare/mssql/data:/var/opt/mssql/data
+          - /srv/educare/mssql/log:/var/opt/mssql/log
+          - /srv/educare/mssql/secrets:/var/opt/mssql/secrets
+          - /srv/educare/sql:/sql:ro
+          - /srv/educare/backups:/var/opt/mssql/backups
+        logging:
+          driver: json-file
+          options:
+            max-size: "10m"
+            max-file: "3"
+        ulimits:
+          core: 0
+          nofile:
+            soft: 65536
+            hard: 65536
+
+    steps:
+      - uses: actions/checkout@v7 # clona el repo
+
+      - uses: actions/setup-node@v7 # instala y configura node
+        with:
+          # Rutas relativas a la raíz del workspace, NO a defaults.working-directory:
+          # ese default solo aplica a los pasos `run`.
+          node-version-file: .nvmrc
+          cache: npm # reutiliza la caché de paquetes de npm entre ejecuciones para acelerar la instalación.
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci # instala de forma limpia y reproducible dependencias
+
+      - name: Lint
+        run: npm run lint # corre "eslint ."
+
+      # Este probe corre antes de las migraciones, o sea antes de que exista educare_app,
+      # así que es el único paso del job que se conecta como sa.
+      - name: Esperar a que SQL Server acepte conexiones
+        run: | # se conecta o tira error si falla
+          for i in $(seq 1 60); do
+            if docker exec ${{ job.services.db.id }} \
+                 /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+                 -P "$MSSQL_SA_PASSWORD" -Q "SELECT 1" >/dev/null 2>&1; then
+              echo "SQL Server listo tras $((i * 2))s"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::SQL Server no respondió en 120s"
+          docker logs ${{ job.services.db.id }}
+          exit 1
+
+      - name: Migraciones
+        run: npm run db:migrate # corre "node scripts/migrate.js"
+
+      - name: Tests
+        run: npm test -- --coverage --ci
+
+      - name: Publicar coverage
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage
+          path: backend/coverage
+          retention-days: 7
+          if-no-files-found: ignore

@@ -1,0 +1,83 @@
+name: Frontend CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.nvmrc'
+      - '.github/workflows/frontend-ci.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.nvmrc'
+      - '.github/workflows/frontend-ci.yaml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Cache del binario de Cypress
+        # El binario (~250 MB) se descarga aparte de node_modules, así que setup-node no lo cachea.
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+
+      - name: Instalar el binario de Cypress
+        # npm 11 bloquea los install scripts por defecto, así que el postinstall de
+        # Cypress no corre con `npm ci` y el binario no se descarga. Se pide explícito
+        # en vez de habilitar scripts a ciegas para todo el árbol de dependencias.
+        run: npx cypress install && npx cypress verify
+
+      - name: E2E (Cypress contra el build real, con la API mockeada)
+        uses: cypress-io/github-action@v7
+        with:
+          working-directory: frontend
+          install: false
+          start: npm run preview
+          wait-on: 'http://127.0.0.1:4173'
+          wait-on-timeout: 90
+          browser: chrome
+
+      - name: Publicar evidencia si falló
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cypress-artifacts
+          path: |
+            frontend/cypress/screenshots
+            frontend/cypress/videos
+          retention-days: 7
+          if-no-files-found: ignore

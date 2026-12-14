@@ -1,0 +1,116 @@
+networks:
+  educare-net:
+    driver: bridge # para que queden aislados y se puedan comunicar solo por los puertos especificados por nombre.
+
+services:
+  # ── SQL Server 2025 Express ──────────────────────────────────────
+  educare-db:
+    image: mcr.microsoft.com/mssql/server:2025-CU9-ubuntu-22.04 # crasheaba con latest
+    container_name: educare-db
+    hostname: educare-db
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_PID=Express
+      # MSSQL_SA_PASSWORD (SA_PASSWORD esta deprecada) y es el unico lugar donde vive la
+      # contrasena de sa: la usa el propio motor y el healthcheck de abajo. La API no la ve.
+      - MSSQL_SA_PASSWORD=${MSSQL_SA_PASSWORD}
+      - MSSQL_MEMORY_LIMIT_MB=2048
+      - TZ=America/Argentina/Buenos_Aires
+    ports:
+      - "127.0.0.1:1433:1433"
+
+    # Bind mounts para datos, logs y secretos. Persisten aunque
+    # se borre y recree el contenedor.
+    # El directorio del host debe existir con chown 10001:0
+    volumes:
+      - /srv/educare/mssql/data:/var/opt/mssql/data
+      - /srv/educare/mssql/log:/var/opt/mssql/log
+      - /srv/educare/mssql/secrets:/var/opt/mssql/secrets
+      - /srv/educare/backups:/var/opt/mssql/backups
+
+    # El probe corre adentro del contenedor y tiene que poder responder antes de que exista
+    # el login educare_app (lo crea la migracion 002), asi que usa sa.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$${MSSQL_SA_PASSWORD}" -C -N -l 2 -b -Q "SELECT 1"
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+    restart: unless-stopped
+
+    # ulimits:
+    #   core: 0  → desactiva los core dumps del kernel. Un crash
+    #              de SQL Server generaba volcados de ~10 GB en
+    #              /var/opt/mssql/log que llenaron el disco.
+    #   nofile   → SQL Server pide al menos 65536 descriptores
+    #              de archivo. El default de Docker es 1024.
+    ulimits:
+      core: 0
+      nofile:
+        soft: 65536
+        hard: 65536
+
+    # Limita los logs del contenedor para que no llenen el disco.
+    # json-file es el driver default de Docker; solo se fijan
+    # rotación y tamaño máximo.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - educare-net
+
+
+  # ── Backend Express ────────────────────────────────────────────────
+  educare-backend:
+    build:
+      context: ./backend/
+      dockerfile: ./backend/config/Dockerfile
+    container_name: educare-backend
+
+    # para que node sea PID 1 e interprete bien las señáles del SO
+    init: true
+
+    environment:
+      - NODE_ENV=production
+      - DB_HOST=educare-db
+      - DB_PORT=1433
+      # El nombre tiene que ser APP_DB_PASSWORD: es el que lee backend/src/db.js. Nunca se le
+      # pasa MSSQL_SA_PASSWORD al backend.
+      - DB_USER=educare_app
+      - APP_DB_PASSWORD=${APP_DB_PASSWORD}
+      - DB_NAME=educare
+      - PORT=3000
+      - TZ=America/Argentina/Buenos_Aires
+
+    ports:
+      - "127.0.0.1:3000:3000"
+
+    # Bind mount de uploads: el contenedor escribe en /app/uploads
+    # (donde multer guarda los comprobantes) y eso queda persistido
+    # en /srv/educare/uploads del host.
+    volumes:
+      - /srv/educare/uploads:/app/uploads
+
+    # El backend arranca SOLO cuando SQL Server esté healthy
+    # (respondiendo a SELECT 1).
+    depends_on:
+      educare-db:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+    # Mismos límites de logs que la base.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    networks:
+      - educare-net
