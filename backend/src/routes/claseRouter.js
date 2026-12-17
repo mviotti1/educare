@@ -1,7 +1,7 @@
 import express from "express"
 import { ClaseController } from "./../clase/claseController.js"
 import { claseSchema } from "./../clase/claseDto.js"
-import { validadorBody } from "./../middlewares/validadorBody.js"
+import { validadorBody } from "./../middlewares/validarBody.js"
 
 export default function claseRouter(getController) {
     const router = express.Router()

@@ -1,12 +1,16 @@
-function validadorBody(schema) {
-    const resultado = schema.safeParse(req.body)
-    if (!resultado.success) {
-        const detalles = resultado.error.issues.map( i => ({
-            cmapo: i.path.join("."),
-            mensaje: i.mensaje
-        }))
-        throw new BadRequesError("Datos inválidos", detalles)
+import { BadRequestError } from "../errors/AppError.js"
+
+export function validadorBody(schema) {
+    return function (req, res, next) {
+        const resultado = schema.safeParse(req.body)
+        if (!resultado.success) {
+            const detalles = resultado.error.issues.map(i => ({
+                campo: i.path.join("."),
+                mensaje: i.message
+            }))
+            throw new BadRequestError("Datos inválidos", detalles)
+        }
+        req.body = resultado.data
+        next()
     }
-    req.body = resultado.data
-    next()
 }

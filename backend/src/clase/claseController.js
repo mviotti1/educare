@@ -1,3 +1,6 @@
+// TODO: borrar este stub al descomentar el controller real de abajo
+export class ClaseController {}
+
 /*import { ClaseService } from "./../clase/claseService.js";
 import { leerPaginacion } from "./paginacion.js";
 

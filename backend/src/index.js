@@ -1,7 +1,7 @@
 import express from 'express'
 import App from './app.js'
 import router from './routes/router.js'
-import ClaseController from './clase/claseController.js'
+import { ClaseController } from './clase/claseController.js'
 
 
 const port = process.env.NODE_PORT ?? '3000'
