@@ -1,5 +1,7 @@
-export function errorLogger(err, req, res, next) {
-    //logear error con piano
+import { getLogger } from './../logger.js'
 
+export function errorLogger(err, req, res, next) {
+    const logger = getLogger()
+    logger.error(err.message)
     next(err)
 }
