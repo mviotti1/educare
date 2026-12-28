@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from '@jest/globals';
 import request from 'supertest';
 
 import app from '../src/index.js';
-import { closePool } from '../src/db.js';
+import { closePool } from '../src/database/db.js';
 
 afterAll(async () => {
   await closePool();

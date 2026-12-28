@@ -61,7 +61,8 @@ APP_DB_PASSWORD=<contraseña-del-usuario-de-app>
 
 ### 4. Copiar las migraciones
 
-Copiar los archivos SQL del repositorio a `/srv/educare/sql/`:
+Copiar los archivos SQL del repositorio, que viven en `backend/src/database/migrations/`, a
+`/srv/educare/sql/`:
 - 001_initial.sql
 - 002_app_user.sql
 
@@ -200,7 +201,7 @@ La aplicación se conecta como `educare_app`, nunca como `sa`:
 
 | Quién | Login | Variable |
 | --- | --- | --- |
-| API (`backend/src/db.js`) | `educare_app` | `APP_DB_PASSWORD` |
+| API (`backend/src/database/db.js`) | `educare_app` | `APP_DB_PASSWORD` |
 | Migraciones (`npm run db:migrate`, DDL) | `sa` | `MSSQL_SA_PASSWORD` |
 | Contenedor de SQL Server y su healthcheck | `sa` | `MSSQL_SA_PASSWORD` |
 | Backups ([backup.sh](./backup.sh)) | `sa` | `MSSQL_SA_PASSWORD` |

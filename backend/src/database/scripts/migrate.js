@@ -2,7 +2,7 @@
  * Migrador mínimo e idempotente:
  *   1. crea la base si no existe (conectando a master),
  *   2. crea dbo.schema_migrations si no existe,
- *   3. aplica en orden alfabético los .sql de scripts/migrations que falten,
+ *   3. aplica en orden alfabético los .sql de src/database/migrations que falten,
  *      cada uno dentro de una transacción.
  *
  * El CI solo invoca `npm run db:migrate`, así que si más adelante querés
@@ -12,16 +12,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { config, sql } from '../src/db.js';
+import sql from 'mssql';
+
+import { config } from '../db.js';
 
 const DB_NAME = process.env.DB_NAME ?? 'educare';
 // import.meta.dirname reemplaza a __dirname, que no existe en ESM.
-const MIGRATIONS_DIR = path.join(import.meta.dirname, 'migrations');
+// Este archivo vive en src/database/scripts/, los .sql en src/database/migrations/.
+const MIGRATIONS_DIR = path.join(import.meta.dirname, '..', 'migrations');
 
 /*
 Las migraciones hacen DDL (CREATE DATABASE, CREATE LOGIN, ALTER ROLE), así que necesitan un
 login administrador: es el ÚNICO lugar del proyecto donde se usa sa. La API nunca lo toca,
-porque src/db.js solo acepta educare_app con APP_DB_PASSWORD.
+porque src/database/db.js solo acepta educare_app con APP_DB_PASSWORD.
 */
 const ADMIN_USER = process.env.SA_USER ?? 'sa';
 const ADMIN_PASSWORD = process.env.MSSQL_SA_PASSWORD;

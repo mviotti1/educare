@@ -80,8 +80,6 @@ services:
       - NODE_ENV=production
       - DB_HOST=educare-db
       - DB_PORT=1433
-      # El nombre tiene que ser APP_DB_PASSWORD: es el que lee backend/src/db.js. Nunca se le
-      # pasa MSSQL_SA_PASSWORD al backend.
       - DB_USER=educare_app
       - APP_DB_PASSWORD=${APP_DB_PASSWORD}
       - DB_NAME=educare
