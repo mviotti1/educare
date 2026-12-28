@@ -1,4 +1,5 @@
 import express from "express"
+import healthRouter from "./healthRouter.js"
 import authRouter from "./authRouter.js"
 import usuarioRouter from "./usuarioRouter.js"
 import alumnoRouter from "./alumnoRouter.js"
@@ -27,6 +28,8 @@ import claseRouter from "./claseRouter.js"
 
 export default function router(getController) {
     const router = express.Router()
+
+    router.use('/health', healthRouter())
 
     router.use('/auth', authRouter(getController))
     router.use('/usuarios', usuarioRouter(getController))

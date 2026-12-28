@@ -19,5 +19,7 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
+backend/uploads/
+
 # Claves Service Accounts
 sa_credentials/

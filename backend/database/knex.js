@@ -6,7 +6,7 @@
 */
 
 import knexLib from 'knex'
-import config from './knexfile.js'
+import config from './config/knexfile.js'
 
 const db = knexLib(config)
 

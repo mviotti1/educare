@@ -1,4 +1,4 @@
-import { getLogger } from './../logger.js'
+import { getLogger } from '../../config/logger.js'
 
 export function errorLogger(err, req, res, next) {
     const logger = getLogger()

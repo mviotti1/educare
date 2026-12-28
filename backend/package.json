@@ -13,9 +13,9 @@
     "dev": "nodemon --env-file=../.env src/index.js | pino-pretty",
     "lint": "eslint .",
     "test": "node --experimental-vm-modules --env-file-if-exists=../.env --env-file-if-exists=.env node_modules/jest/bin/jest.js",
-    "docs:swagger": "node scripts/swagger.js",
-    "db:migrate": "node --env-file-if-exists=../.env --env-file-if-exists=.env src/database/scripts/migrate.js",
-    "db:seed": "node --env-file-if-exists=../.env --env-file-if-exists=.env src/database/scripts/seed.js"
+    "docs:swagger": "node config/swagger.js",
+    "db:migrate": "node --env-file-if-exists=../.env --env-file-if-exists=.env database/scripts/migrate.js",
+    "db:seed": "node --env-file-if-exists=../.env --env-file-if-exists=.env database/scripts/seed.js"
   },
   "dependencies": {
     "cors": "^2.8.6",
@@ -23,6 +23,7 @@
     "knex": "^3.3.0",
     "morgan": "^1.12.1",
     "mssql": "^12.8.4",
+    "multer": "^2.5.0",
     "pino": "^10.4.0",
     "swagger-ui-express": "^5.0.1",
     "tedious": "^20.4.4",

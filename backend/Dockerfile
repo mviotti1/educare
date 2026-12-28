@@ -29,10 +29,20 @@ COPY --from=build /app/node_modules ./node_modules
 COPY package.json ./
 
 # Se copia el código fuente de la aplicación.
+#   src/      → la app
+#   config/   → logger.js y multer.js, que src importa como ../config/*
+#   database/ → knex.js, knexfile.js, db.js, y los .sql de migrations/,
+#               que hacen falta para `npm run db:migrate` adentro del contenedor
+# (scripts/ ya no existe: swagger.js se movió a config/ y es solo de dev).
 COPY src ./src
-COPY scripts ./scripts
+COPY config ./config
+COPY database ./database
 
-RUN mkdir -p /app/uploads && chown node:node /app/uploads
+# Misma ruta que el bind mount del compose, asi la ruta es identica adentro
+# y afuera del contenedor. Corre como node (uid 1000): el directorio tiene
+# que ser suyo.
+RUN mkdir -p /srv/educare/uploads/comprobantes \
+    && chown -R node:node /srv/educare/uploads
 
 USER node
 EXPOSE 3000

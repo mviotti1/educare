@@ -70,7 +70,7 @@ services:
   educare-backend:
     build:
       context: ./backend/
-      dockerfile: ./backend/config/Dockerfile
+      dockerfile: Dockerfile
     container_name: educare-backend
 
     # para que node sea PID 1 e interprete bien las señáles del SO
@@ -83,27 +83,23 @@ services:
       - DB_USER=educare_app
       - APP_DB_PASSWORD=${APP_DB_PASSWORD}
       - DB_NAME=educare
-      - PORT=3000
+      - NODE_PORT=3000
+      - NODE_HOST=0.0.0.0
       - TZ=America/Argentina/Buenos_Aires
+      - UPLOADS_ABSOLUTE_BASE_PATH=/srv/educare/uploads/comprobantes
 
     ports:
       - "127.0.0.1:3000:3000"
 
-    # Bind mount de uploads: el contenedor escribe en /app/uploads
-    # (donde multer guarda los comprobantes) y eso queda persistido
-    # en /srv/educare/uploads del host.
     volumes:
-      - /srv/educare/uploads:/app/uploads
+      - /srv/educare/uploads:/srv/educare/uploads
 
-    # El backend arranca SOLO cuando SQL Server esté healthy
-    # (respondiendo a SELECT 1).
     depends_on:
       educare-db:
         condition: service_healthy
 
     restart: unless-stopped
 
-    # Mismos límites de logs que la base.
     logging:
       driver: json-file
       options:

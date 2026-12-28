@@ -1,9 +1,10 @@
 import express from 'express'
 import cors from "cors"
 import { notFoundHandler } from "./middlewares/notFoundHandler.js"
+import { limpiarComprobante } from "./middlewares/limpiarComprobante.js"
 import { errorLogger } from "./middlewares/errorLogger.js"
 import { errorHandler } from "./middlewares/errorHandler.js"
-import { getLogger } from './logger.js'
+import { getLogger } from '../config/logger.js'
 
 export class App {
     app
@@ -43,6 +44,9 @@ export class App {
     configureRoutes() {
         this.routes.forEach(route => this.app.use('/', route(this.getController.bind(this))))
         this.app.use(notFoundHandler)
+        // limpiarComprobante va primero: borra el archivo que multer ya
+        // escribio antes de que el request fallara.
+        this.app.use(limpiarComprobante)
         this.app.use(errorLogger)
         this.app.use(errorHandler)
     }

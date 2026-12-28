@@ -1,6 +1,7 @@
 import express from 'express'
 import App from './app.js'
 import router from './routes/router.js'
+
 import { AuthController } from './auth/authController.js'
 import { UsuarioController } from './usuario/usuarioController.js'
 import { AlumnoController } from './alumno/alumnoController.js'
@@ -26,7 +27,6 @@ import { ComprobanteController } from './comprobante/comprobanteController.js'
 import { AuditoriaController } from './auditoria/auditoriaController.js'
 import { MetricaController } from './metrica/metricaController.js'
 import { ClaseController } from './clase/claseController.js'
-
 
 const port = process.env.NODE_PORT ?? '3000'
 const host = process.env.NODE_HOST ?? 'localhost'
@@ -62,3 +62,5 @@ app.addRoute(router)
 app.configureRoutes()
 
 app.launch()
+
+export default app
