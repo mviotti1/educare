@@ -15,17 +15,7 @@
  */
 
 import db from '../../database/knex.js'
-
-// (trx ?? db) para poder usar cualquier metodo suelto o dentro de una
-// transaccion sin duplicar codigo.
-const tabla = (nombre, trx) => (trx ?? db)(nombre)
-
-// knex sobre mssql resuelve .returning() con OUTPUT INSERTED. Segun la
-// version devuelve [{ id: 1 }] o [1]; esto normaliza las dos formas.
-const idDevuelto = (filas, columna) => {
-    const fila = filas?.[0]
-    return typeof fila === 'object' && fila !== null ? fila[columna] : fila
-}
+import { tabla, idDevuelto } from '../../database/helpers.js'
 
 export class PagoRepository {
 

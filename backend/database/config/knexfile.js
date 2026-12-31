@@ -21,6 +21,11 @@ const options = {
     connection,
     pool: { min: 1, max: 5 },
   },
+  test: {
+    client: 'mssql',
+    connection,
+    pool: { min: 1, max: 5 },
+  },
 }
 
 const environment = process.env.NODE_ENV ?? 'development'

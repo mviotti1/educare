@@ -13,3 +13,10 @@ const db = knexLib(config)
 export default db
 
 export const closeKnex = () => db.destroy()
+
+/*
+ * Para que un service pueda abrir una transaccion sin importarse la instancia
+ * de knex. El callback recibe el trx y se lo pasa a cada repository que
+ * participe: si el callback tira, knex hace rollback de todo.
+ */
+export const withTransaction = (fn) => db.transaction(fn)
